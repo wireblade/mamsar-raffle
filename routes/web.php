@@ -15,20 +15,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::view('dashboard', 'dashboard')->name('dashboard');
 });
 
-Route::get('/raffle/events', Events::class)
+Route::get('/', Events::class)
     ->name('raffle.events');
-    Route::get('/raffle/events/{event}/registration', Registration::class)
+    Route::get('/events/{event}/registration', Registration::class)
     ->name('raffle.registration');
-    Route::get('/raffle/events/{event}/draw', DrawControl::class)
+    Route::get('/events/{event}/draw', DrawControl::class)
     ->name('raffle.draw');
-    Route::get('/raffle/events/{event}/audience', AudienceDisplay::class)
+    Route::get('/events/{event}/audience', AudienceDisplay::class)
     ->name('raffle.audience');
-    Route::get('/raffle/events/{event}/prizes', PrizeManagement::class)
+    Route::get('/events/{event}/prizes', PrizeManagement::class)
     ->name('raffle.prizes');
-    Route::get('/raffle/test-data-generator', TestDataGenerator::class)
+    Route::get('/test-data-generator', TestDataGenerator::class)
     ->name('raffle.test-data-generator');
 
-    Route::get('/raffle/events/{event}/results', ResultsSummary::class)
+    Route::get('/events/{event}/results', ResultsSummary::class)
     ->name('raffle.results');
 
 require __DIR__.'/settings.php';
