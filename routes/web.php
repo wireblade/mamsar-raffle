@@ -8,6 +8,7 @@ use App\Livewire\Raffle\DrawControl;
 use App\Livewire\Raffle\PrizeManagement;
 use App\Livewire\Raffle\TestDataGenerator;
 use App\Livewire\Raffle\ResultsSummary;
+use App\Livewire\Raffle\WinnerSummary;
 
 Route::view('/', 'welcome')->name('home');
 
@@ -30,5 +31,8 @@ Route::get('/', Events::class)
 
     Route::get('/events/{event}/results', ResultsSummary::class)
     ->name('raffle.results');
+
+    Route::get('/events/{event}/winners', WinnerSummary::class)
+    ->name('raffle.winners');
 
 require __DIR__.'/settings.php';

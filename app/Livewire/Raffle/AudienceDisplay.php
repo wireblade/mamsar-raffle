@@ -37,7 +37,13 @@ private function latestCompletedPrize(): ?RafflePrize
 ->where('raffle_prizes.allocated_winners', '>', 0)
 
 ->whereHas('winners')
-->with(['sequence', 'winners.attendee'])
+->with([
+    'sequence',
+    'winners' => function ($query) {
+        $query->orderBy('id')
+            ->with('attendee');
+    },
+])
 
         ->join(
             'raffle_sequences',
@@ -76,6 +82,20 @@ private function latestCompletedPrize(): ?RafflePrize
             numbers: $prize->winners->pluck('attendee.raffle_number')->values()->all()
         );
     }
+
+    public function markPrizeAsAnnounced(int $prizeId): void
+{
+    RafflePrize::query()
+        ->where('id', $prizeId)
+        ->whereHas('sequence', function ($query) {
+            $query->where('raffle_event_id', $this->event->id);
+        })
+        ->where('status', 'completed')
+        ->whereNull('announced_at')
+        ->update([
+            'announced_at' => now(),
+        ]);
+}
 
     public function render()
     {

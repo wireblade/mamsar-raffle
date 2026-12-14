@@ -15,6 +15,7 @@ class RafflePrize extends Model
         'target_winners',
         'allocated_winners',
         'status',
+        'announced_at',
     ];
 
     protected function casts(): array
@@ -23,6 +24,7 @@ class RafflePrize extends Model
             'item_number' => 'integer',
             'target_winners' => 'integer',
             'allocated_winners' => 'integer',
+            'announced_at' => 'datetime',
         ];
     }
 

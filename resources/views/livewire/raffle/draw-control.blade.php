@@ -1,4 +1,5 @@
 <div
+ wire:poll.3s
     x-data="{ drawAnimating: false }"
     x-on:raffle-animation-started.window="drawAnimating = true"
     x-on:raffle-animation-finished.window="drawAnimating = false"
@@ -44,6 +45,18 @@
             <div class="flex flex-wrap gap-2">
                 <flux:button size="sm" variant="outline" icon="users" :href="route('raffle.registration', $event->id)" wire:navigate>Registration</flux:button>
                 <flux:button size="sm" variant="primary" icon="computer-desktop" :href="route('raffle.audience', $event->id)" target="_blank">Audience Display</flux:button>
+                <flux:button
+    href="{{ route('raffle.winners', ['event' => $event->id]) }}"
+    size="sm"
+    target="_blank"
+    rel="noopener noreferrer"
+    icon="trophy"
+    variant="primary"
+    class="!bg-orange-600 hover:!bg-orange-700 !text-white">
+
+    Winner Summary
+
+</flux:button>
             </div>
         </div>
     </section>
@@ -182,7 +195,48 @@
                                 x-bind:disabled="drawAnimating || animating || @js($prize->status !== 'pending' || $event->status === 'completed')">
                                 {{ $prize->status === 'completed' ? 'Completed' : 'Start Draw' }}
                             </flux:button>
+                            
                         </div>
+
+                        @if (
+    $prize->status === 'completed' &&
+    is_null($prize->announced_at) &&
+    $prize->winners->isNotEmpty()
+)
+    <div class="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/20 mt-4">
+
+        <div class="flex items-start gap-3">
+
+            <flux:icon.exclamation-triangle
+                class="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+
+            <div>
+                <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">
+                    Announcement not recorded
+                </p>
+
+                <p class="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                    Winners are saved but are not yet visible in the Winner Summary.
+                </p>
+            </div>
+
+        </div>
+
+        <flux:button
+            type="button"
+            icon="arrow-path"
+            wire:click="recoverAnnouncement({{ $prize->id }})"
+            wire:confirm="Have all winning numbers been revealed to the audience? This action will publish the winners to the Winner Summary."
+            wire:loading.attr="disabled"
+            variant="primary"
+            class="!bg-amber-600 hover:!bg-amber-700 !text-white">
+
+            Recover Announcement
+
+        </flux:button>
+
+    </div>
+@endif
 
                         {{-- Completed results are collapsed by default; newly drawn results expand automatically. --}}
                         <div x-show="displayedWinners.length > 0" x-cloak class="mt-4 border-t border-zinc-200 pt-4 dark:border-zinc-700">

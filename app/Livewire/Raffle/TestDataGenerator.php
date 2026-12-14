@@ -7,8 +7,6 @@ use Livewire\Component;
 
 class TestDataGenerator extends Component
 {
-    public int $attendeeCount = 1130;
-
     private function authorizeTestAccess(): void
     {
         abort_unless(
@@ -26,20 +24,11 @@ class TestDataGenerator extends Component
     {
         $this->authorizeTestAccess();
 
-        $this->validate([
-            'attendeeCount' => [
-                'required',
-                'integer',
-                'min:474',
-                'max:10000',
-            ],
-        ]);
-
-        $service->generate($this->attendeeCount);
+        $service->generate();
 
         session()->flash(
             'generator_success',
-            "Test raffle created successfully with {$this->attendeeCount} attendees."
+            'Test raffle created successfully with all sequences and prizes. Registration is ready.'
         );
 
         $this->redirectRoute(
@@ -49,19 +38,21 @@ class TestDataGenerator extends Component
     }
 
     public function resetTestData(RaffleTestDataService $service): void
-{
-    $this->authorizeTestAccess();
+    {
+        $this->authorizeTestAccess();
 
-    // Permanently delete all raffle records.
-    $service->reset();
+        $service->reset();
 
-    session()->flash(
-        'generator_success',
-        'All raffle events, attendees, sequences, prizes, and winners have been deleted successfully.'
-    );
+        session()->flash(
+            'generator_success',
+            'All raffle events, attendees, sequences, prizes, and winners have been deleted successfully.'
+        );
 
-    $this->redirectRoute('raffle.events', navigate: true);
-}
+        $this->redirectRoute(
+            'raffle.events',
+            navigate: true
+        );
+    }
 
     public function render()
     {

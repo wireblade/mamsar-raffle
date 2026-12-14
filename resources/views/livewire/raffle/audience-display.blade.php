@@ -16,7 +16,21 @@
         pendingDraws: [],
         expectedWinners: @js($currentPrize?->winners->count() ?? 0),
         screenWidth: window.innerWidth,
-        screenHeight: window.innerHeight,
+screenHeight: window.innerHeight,
+
+isFullscreen: !!document.fullscreenElement,
+
+async toggleFullscreen() {
+    try {
+        if (!document.fullscreenElement) {
+            await document.documentElement.requestFullscreen();
+        } else {
+            await document.exitFullscreen();
+        }
+    } catch (error) {
+        console.error('Fullscreen error:', error);
+    }
+},
 
         init() {
             const updateSize = () => {
@@ -134,13 +148,26 @@
                 await this.dropWinner(winner);
             }
 
-            this.spinningNumber = numbers.at(-1) ?? '--------';
-            this.animating = false;
-            const next = this.pendingDraws.shift();
-            if (next && next.prizeId !== this.currentPrizeId) await this.startDrawAnimation(next);
+           this.spinningNumber = numbers.at(-1) ?? '--------';
+
+// Record the announcement after all winners are revealed.
+try {
+    await this.$wire.markPrizeAsAnnounced(this.currentPrizeId);
+} catch (error) {
+    console.error('Failed to record prize announcement:', error);
+}
+
+this.animating = false;
+
+const next = this.pendingDraws.shift();
+
+if (next && next.prizeId !== this.currentPrizeId) {
+    await this.startDrawAnimation(next);
+}
         }
     }"
     x-on:audience-draw-detected.window="receiveDraw($event.detail)"
+    x-on:fullscreenchange.document="isFullscreen = !!document.fullscreenElement"
     class="raffle-audience bg-slate-950 text-white"
 >
     <div wire:ignore class="raffle-stage mx-auto w-full max-w-[1920px]">
@@ -150,10 +177,40 @@
                 <p class="text-[10px] font-bold uppercase tracking-[0.22em] text-orange-400 sm:text-xs">MAMSAR RAFFLE EVENT</p>
                 <h1 class="truncate text-lg font-black tracking-tight sm:text-2xl xl:text-3xl">{{ $event->name }}</h1>
             </div>
-            <div class="flex shrink-0 items-center gap-2 rounded-full border border-orange-500/25 bg-orange-500/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-orange-300 sm:text-xs">
-                <span class="h-2 w-2 rounded-full bg-orange-400"></span>
-                Live Draw
-            </div>
+            <div class="flex shrink-0 items-center gap-3">
+
+    {{-- Live Draw Badge --}}
+    <div class="flex items-center gap-2 rounded-full border border-orange-500/25 bg-orange-500/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-orange-300 sm:text-xs">
+
+        <span class="size-2 rounded-full bg-orange-400"></span>
+
+        Live Draw
+
+    </div>
+
+    {{-- Fullscreen Button --}}
+    <button
+        type="button"
+        @click="toggleFullscreen()"
+        :class="isFullscreen
+            ? 'opacity-0 hover:opacity-100 focus:opacity-100'
+            : 'opacity-100'"
+        :title="isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'"
+        :aria-label="isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'"
+        class="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-slate-300 transition-all hover:border-orange-500/50 hover:bg-slate-700 hover:text-orange-400">
+
+        <span x-show="!isFullscreen">
+            <flux:icon.arrows-pointing-out class="size-5" />
+        </span>
+
+        <span x-show="isFullscreen" x-cloak>
+            <flux:icon.arrows-pointing-in class="size-5" />
+        </span>
+
+    </button>
+
+</div>
+            
         </header>
 
         {{-- Prize and number: intentionally compact to leave room for winners --}}

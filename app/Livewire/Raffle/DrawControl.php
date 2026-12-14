@@ -86,6 +86,27 @@ $this->dispatch(
     }
 }
 
+public function recoverAnnouncement(int $prizeId): void
+{
+    $prize = RafflePrize::query()
+        ->whereHas('sequence', function ($query) {
+            $query->where('raffle_event_id', $this->event->id);
+        })
+        ->where('status', 'completed')
+        ->whereNull('announced_at')
+        ->whereHas('winners')
+        ->findOrFail($prizeId);
+
+    $prize->update([
+        'announced_at' => now(),
+    ]);
+
+    session()->flash(
+        'draw_success',
+        'Winner announcement recovered successfully.'
+    );
+}
+
     public function render()
     {
         $sequences = $this->event->sequences()

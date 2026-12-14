@@ -5,134 +5,269 @@ namespace App\Livewire\Raffle;
 use App\Models\RaffleAttendee;
 use App\Models\RaffleEvent;
 use Illuminate\Database\QueryException;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
-use Illuminate\Support\Facades\DB;
 
 class Registration extends Component
 {
     use WithPagination;
+
     public RaffleEvent $event;
 
-    public string $raffleNumber = '';
+    public string $startNumber = '0001';
+    public string $endNumber = '';
     public string $search = '';
-
-    public function updatedSearch(): void
-{
-    $this->resetPage();
-}
 
     public function mount(RaffleEvent $event): void
     {
         $this->event = $event;
     }
 
-    
-public function registerAttendee(): void
-{
-    $this->raffleNumber = trim($this->raffleNumber);
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
 
-    $this->validate([
-        'raffleNumber' => [
-            'required',
-            'string',
-            'max:50',
-            Rule::unique('raffle_attendees', 'raffle_number')
-                ->where('raffle_event_id', $this->event->id),
-        ],
-    ], [
-        'raffleNumber.required' => 'Please enter a raffle number.',
-        'raffleNumber.unique' => 'This raffle number is already registered.',
-    ]);
+    public function generateAttendees(): void
+    {
+        $this->resetValidation();
 
-    try {
-        DB::transaction(function () {
+        $this->startNumber = trim($this->startNumber);
+        $this->endNumber = trim($this->endNumber);
 
-            $event = RaffleEvent::query()
-                ->lockForUpdate()
-                ->findOrFail($this->event->id);
+        $this->validate([
+            'startNumber' => [
+                'required',
+                'regex:/^[0-9]{1,4}$/',
+            ],
+            'endNumber' => [
+                'required',
+                'regex:/^[0-9]{1,4}$/',
+            ],
+        ], [
+            'startNumber.required' => 'Please enter the starting number.',
+            'endNumber.required' => 'Please enter the ending number.',
+            'startNumber.regex' => 'Enter a valid starting raffle number.',
+            'endNumber.regex' => 'Enter a valid ending raffle number.',
+        ]);
 
-            if ($event->status !== 'registration') {
-                $this->addError(
-                    'raffleNumber',
-                    'Registration is closed for this event.'
-                );
+        $start = (int) $this->startNumber;
+        $end = (int) $this->endNumber;
 
-                return;
-            }
-
-            RaffleAttendee::create([
-                'raffle_event_id' => $event->id,
-                'raffle_number' => $this->raffleNumber,
-            ]);
-        });
-    } catch (QueryException $exception) {
-
-        if ($exception->getCode() === '23505') {
+        if ($start < 1 || $end < $start) {
             $this->addError(
-                'raffleNumber',
-                'This raffle number is already registered.'
+                'endNumber',
+                'Please enter a valid raffle number range.'
             );
 
             return;
         }
 
-        throw $exception;
+        $generatedCount = 0;
+        $skippedCount = 0;
+
+        try {
+            DB::transaction(function () use (
+                $start,
+                $end,
+                &$generatedCount,
+                &$skippedCount
+            ) {
+                $event = RaffleEvent::query()
+                    ->lockForUpdate()
+                    ->findOrFail($this->event->id);
+
+                if ($event->status !== 'registration') {
+                    $this->addError(
+                        'endNumber',
+                        'Registration is closed for this event.'
+                    );
+
+                    return;
+                }
+
+                $existingNumbers = $event->attendees()
+                    ->pluck('raffle_number')
+                    ->map(fn ($number) => (int) $number)
+                    ->flip();
+
+                $attendees = [];
+                $now = now();
+
+                for ($number = $start; $number <= $end; $number++) {
+
+                    if ($existingNumbers->has($number)) {
+                        $skippedCount++;
+
+                        continue;
+                    }
+
+                    $attendees[] = [
+                        'raffle_event_id' => $event->id,
+                        'raffle_number' => str_pad(
+                            (string) $number,
+                            4,
+                            '0',
+                            STR_PAD_LEFT
+                        ),
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
+
+                foreach (array_chunk($attendees, 500) as $chunk) {
+                    RaffleAttendee::insert($chunk);
+                }
+
+                $generatedCount = count($attendees);
+            });
+
+        } catch (QueryException $exception) {
+
+            if ($exception->getCode() === '23505') {
+                $this->addError(
+                    'endNumber',
+                    'Duplicate raffle numbers were detected.'
+                );
+
+                return;
+            }
+
+            throw $exception;
+        }
+
+        if ($this->getErrorBag()->has('endNumber')) {
+            return;
+        }
+
+        $this->startNumber = str_pad(
+            (string) $start,
+            4,
+            '0',
+            STR_PAD_LEFT
+        );
+
+        $this->endNumber = str_pad(
+            (string) $end,
+            4,
+            '0',
+            STR_PAD_LEFT
+        );
+
+        $this->resetValidation();
+        $this->resetPage();
+        $this->event->refresh();
+
+        if ($generatedCount === 0) {
+            session()->flash(
+                'registration_success',
+                'All raffle numbers in this range are already registered.'
+            );
+
+            return;
+        }
+
+        $message = "{$generatedCount} raffle numbers generated successfully.";
+
+        if ($skippedCount > 0) {
+            $message .= " {$skippedCount} existing raffle numbers were skipped.";
+        }
+
+        session()->flash(
+            'registration_success',
+            $message
+        );
     }
 
-    if ($this->getErrorBag()->has('raffleNumber')) {
+    public function resetRegistration(): void
+{
+    $this->resetValidation();
+
+    $deletedCount = DB::transaction(function () {
+
+        $event = RaffleEvent::query()
+            ->lockForUpdate()
+            ->findOrFail($this->event->id);
+
+        if ($event->status !== 'registration') {
+            $this->addError(
+                'resetRegistration',
+                'Registration must be open before resetting.'
+            );
+
+            return null;
+        }
+
+        $hasWinners = $event->attendees()
+            ->whereHas('sequenceWinner')
+            ->exists();
+
+        if ($hasWinners) {
+            $this->addError(
+                'resetRegistration',
+                'Registration cannot be reset because winners have already been drawn.'
+            );
+
+            return null;
+        }
+
+        return $event->attendees()->delete();
+    });
+
+    if ($deletedCount === null) {
         return;
     }
 
-    $registeredNumber = $this->raffleNumber;
+    $this->reset([
+        'startNumber',
+        'endNumber',
+        'search',
+    ]);
 
-    $this->reset('raffleNumber');
+    $this->resetPage();
     $this->resetValidation();
 
     $this->event->refresh();
 
     session()->flash(
         'registration_success',
-        "Raffle number {$registeredNumber} registered successfully."
+        "Registration reset successfully. {$deletedCount} raffle numbers removed."
     );
-
-    $this->dispatch('registration-focus');
 }
-
 
     public function render()
-{
-    $fixedWinnerSlots = $this->event->sequences()
-        ->whereBetween('sequence_number', [3, 9])
-        ->with('prizes')
-        ->get()
-        ->sum(fn ($sequence) => $sequence->prizes->sum('target_winners'));
+    {
+        $fixedWinnerSlots = $this->event->sequences()
+            ->whereBetween('sequence_number', [3, 9])
+            ->with('prizes')
+            ->get()
+            ->sum(fn ($sequence) => $sequence->prizes->sum('target_winners'));
 
-    $totalAllocatedWinners = $this->event->sequences()
-        ->with('prizes')
-        ->get()
-        ->sum(fn ($sequence) => $sequence->prizes->sum('allocated_winners'));
+        $totalAllocatedWinners = $this->event->sequences()
+            ->with('prizes')
+            ->get()
+            ->sum(fn ($sequence) => $sequence->prizes->sum('allocated_winners'));
 
-    $attendees = $this->event
-        ->attendees()
-        ->when(trim($this->search) !== '', function ($query) {
-            $query->where(
-                'raffle_number',
-                'ilike',
-                '%' . trim($this->search) . '%'
-            );
-        })
-        ->latest()
-        ->paginate(20);
-
-    return view('livewire.raffle.registration', [
-        'attendees' => $attendees,
-        'fixedWinnerSlots' => $fixedWinnerSlots,
-        'totalAllocatedWinners' => $totalAllocatedWinners,
-        'attendeeCount' => $this->event
+        $attendees = $this->event
             ->attendees()
-            ->count(),
-    ])->layout('layouts.app.guest');
-}
+            ->when(trim($this->search) !== '', function ($query) {
+                $query->where(
+                    'raffle_number',
+                    'ilike',
+                    '%' . trim($this->search) . '%'
+                );
+            })
+            ->orderBy('raffle_number', 'asc')
+            ->paginate(20);
+
+        return view('livewire.raffle.registration', [
+            'attendees' => $attendees,
+            'fixedWinnerSlots' => $fixedWinnerSlots,
+            'totalAllocatedWinners' => $totalAllocatedWinners,
+            'attendeeCount' => $this->event
+                ->attendees()
+                ->count(),
+        ])->layout('layouts.app.guest');
+    }
 }
