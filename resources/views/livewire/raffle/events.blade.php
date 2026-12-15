@@ -20,7 +20,7 @@
         <div class="flex flex-wrap items-center gap-2">
             @if (app()->environment(['local', 'testing']))
                 <flux:button variant="outline" icon="beaker" :href="route('raffle.test-data-generator')" wire:navigate>
-                    Test Data Generator
+                    Generate Event
                 </flux:button>
             @endif
             <flux:button variant="primary" icon="plus" wire:click="openCreateModal">
@@ -193,6 +193,15 @@
                 class="block rounded-lg px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
                 Manage Prizes
+            </a>
+
+            {{-- Reserved Pools --}}
+
+             <a
+                href="{{ route('raffle.reserved-participants', $event->id) }}"
+                class="block rounded-lg px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+                Reserved Pools
             </a>
 
             @if (in_array($event->status, ['ready', 'ongoing', 'completed']))

@@ -29,7 +29,7 @@ class RaffleTestDataService
 
             // Create a separate test event.
             $event = RaffleEvent::create([
-                'name' => 'TEST RAFFLE - ' . Str::upper(Str::random(8)),
+                'name' => 'MAMSAR Year-End Raffle Event 2026',
                 'event_date' => now()->toDateString(),
                 'status' => 'registration',
                 'total_attendees' => 0,

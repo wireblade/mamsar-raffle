@@ -5,6 +5,7 @@ namespace App\Livewire\Raffle;
 use App\Models\RaffleEvent;
 use App\Services\RaffleEventSetupService;
 use App\Services\RaffleAllocationService;
+use App\Services\RaffleReservedAllocationService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
@@ -102,11 +103,13 @@ public function openRegistration(int $eventId): void
 
 public function closeRegistration(
     int $eventId,
-    RaffleAllocationService $allocationService
+    RaffleAllocationService $allocationService,
+    RaffleReservedAllocationService $reservedAllocationService
 ): void {
     DB::transaction(function () use (
         $eventId,
-        $allocationService
+        $allocationService,
+        $reservedAllocationService
     ) {
         $event = RaffleEvent::query()
             ->lockForUpdate()
@@ -327,7 +330,8 @@ foreach ($event->sequences()->with('prizes')->get() as $sequence) {
     }
 }
 
-
+// Validate and assign guaranteed prizes to reserved participants.
+$reservedAllocationService->assignReservedParticipants($event);
         $event->update([
             'status' => 'ready',
             'total_attendees' => $attendeeCount,

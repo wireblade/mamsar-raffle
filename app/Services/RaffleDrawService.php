@@ -28,12 +28,13 @@ class RaffleDrawService
             ]);
         }
 
-        $eligibleAttendees = RaffleAttendee::query()
-            ->where('raffle_event_id', $event->id)
-            ->whereDoesntHave('sequenceWinner')
-            ->inRandomOrder()
-            ->limit($quantity)
-            ->get();
+       $eligibleAttendees = RaffleAttendee::query()
+    ->where('raffle_event_id', $event->id)
+    ->whereDoesntHave('sequenceWinner')
+    ->whereDoesntHave('reservedParticipant')
+    ->inRandomOrder()
+    ->limit($quantity)
+    ->get();
 
         if ($eligibleAttendees->count() !== $quantity) {
             throw ValidationException::withMessages([
@@ -43,6 +44,34 @@ class RaffleDrawService
 
         return $eligibleAttendees;
     }
+
+    private function selectReservedAttendees(
+    RaffleEvent $event,
+    RafflePrize $prize
+): Collection {
+
+    $participants = $event->reservedParticipants()
+        ->where('assigned_prize_id', $prize->id)
+        ->with('attendee.sequenceWinner')
+        ->get();
+
+    foreach ($participants as $participant) {
+
+        if (
+            ! $participant->attendee ||
+            (int) $participant->attendee->raffle_event_id !== (int) $event->id ||
+            $participant->attendee->sequenceWinner
+        ) {
+            throw ValidationException::withMessages([
+                'draw' => 'An invalid or previously awarded reserved participant was found.',
+            ]);
+        }
+    }
+
+    return $participants
+        ->pluck('attendee')
+        ->values();
+}
 
 public function drawPrize(
     RaffleEvent $event,
@@ -106,6 +135,29 @@ public function drawPrize(
         
 $quantity = (int) $lockedPrize->allocated_winners;
 
+// Ensure all reserved participants have assigned prizes.
+if (
+    $lockedEvent->reservedParticipants()
+        ->whereNull('assigned_prize_id')
+        ->exists()
+) {
+    throw ValidationException::withMessages([
+        'draw' => 'Some reserved participants do not have assigned prizes.',
+    ]);
+}
+
+// Get guaranteed recipients for this prize.
+$reservedWinners = $this->selectReservedAttendees(
+    $lockedEvent,
+    $lockedPrize
+);
+
+if ($reservedWinners->count() > $quantity) {
+    throw ValidationException::withMessages([
+        'draw' => 'Reserved winners exceed the allocated prize quantity.',
+    ]);
+}
+
 // Handle prize items that received zero winners.
 
 if ($quantity === 0) {
@@ -125,11 +177,21 @@ if ($quantity === 0) {
 }
 
 
-// Select eligible attendees randomly.
-$winners = $this->selectRandomAttendees(
-    $lockedEvent,
-    $quantity
-);
+// Calculate remaining slots for the ordinary random draw.
+$randomQuantity = $quantity - $reservedWinners->count();
+
+// Select ordinary random winners.
+$randomWinners = $randomQuantity > 0
+    ? $this->selectRandomAttendees(
+        $lockedEvent,
+        $randomQuantity
+    )
+    : collect();
+
+// Combine guaranteed recipients and random winners.
+$winners = $reservedWinners
+    ->concat($randomWinners)
+    ->values();
 
 
         foreach ($winners as $attendee) {

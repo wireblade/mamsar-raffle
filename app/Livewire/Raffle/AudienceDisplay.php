@@ -58,9 +58,42 @@ private function latestCompletedPrize(): ?RafflePrize
 }
 
 
+private function upcomingPrize(): ?RafflePrize
+{
+    return RafflePrize::query()
+        ->whereHas('sequence', function ($query) {
+            $query->where('raffle_event_id', $this->event->id);
+        })
+        ->where('raffle_prizes.status', 'pending')
+        ->where('raffle_prizes.allocated_winners', '>', 0)
+        ->with('sequence')
+        ->join(
+            'raffle_sequences',
+            'raffle_prizes.raffle_sequence_id',
+            '=',
+            'raffle_sequences.id'
+        )
+        ->orderBy('raffle_sequences.sequence_number')
+        ->orderBy('raffle_prizes.item_number')
+        ->select('raffle_prizes.*')
+        ->first();
+}
+
     public function checkForNewDraw(): void
     {
         $prize = $this->latestCompletedPrize();
+        $upcoming = $this->upcomingPrize();
+
+$this->dispatch(
+    'audience-upcoming-prize',
+    prize: $upcoming ? [
+        'name' => $upcoming->name ?: 'Unnamed Prize',
+        'round' => $upcoming->sequence->sequence_number,
+        'item' => $upcoming->item_number,
+        'totalItems' => $upcoming->sequence->item_limit,
+        'winners' => $upcoming->allocated_winners,
+    ] : null
+);
 
         if (! $prize || $prize->id === $this->lastSeenPrizeId) {
             return;
@@ -98,9 +131,10 @@ private function latestCompletedPrize(): ?RafflePrize
 }
 
     public function render()
-    {
-        return view('livewire.raffle.audience-display', [
-            'currentPrize' => $this->latestCompletedPrize(),
-        ])->layout('layouts.app.guest');
-    }
+{
+    return view('livewire.raffle.audience-display', [
+        'currentPrize' => $this->latestCompletedPrize(),
+        'upcomingPrize' => $this->upcomingPrize(),
+    ])->layout('layouts.app.guest');
+}
 }

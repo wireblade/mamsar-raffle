@@ -13,6 +13,7 @@ class RaffleEvent extends Model
         'status',
         'total_attendees',
         'registration_closed_at',
+        'reserved_eligible_rounds',
     ];
 
     protected function casts(): array
@@ -21,6 +22,7 @@ class RaffleEvent extends Model
             'event_date' => 'date',
             'registration_closed_at' => 'datetime',
             'total_attendees' => 'integer',
+            'reserved_eligible_rounds' => 'array',
         ];
     }
 
@@ -38,4 +40,18 @@ class RaffleEvent extends Model
     {
         return $this->hasMany(RaffleSequenceWinner::class);
     }
+
+    public function reservedParticipants()
+{
+    return $this->hasMany(RaffleReservedParticipant::class);
+}
+
+public function reservedPools()
+{
+    return $this->hasMany(
+        RaffleReservedPool::class,
+        'raffle_event_id'
+    );
+}
+
 }

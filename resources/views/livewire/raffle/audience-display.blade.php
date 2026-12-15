@@ -7,6 +7,13 @@
         prizeName: @js($currentPrize?->name ?: 'Waiting for Draw'),
         sequenceNumber: @js($currentPrize?->sequence?->sequence_number),
         itemNumber: @js($currentPrize?->item_number),
+        upcomingPrize: @js($upcomingPrize ? [
+    'name' => $upcomingPrize->name ?: 'Unnamed Prize',
+    'round' => $upcomingPrize->sequence->sequence_number,
+    'item' => $upcomingPrize->item_number,
+    'totalItems' => $upcomingPrize->sequence->item_limit,
+    'winners' => $upcomingPrize->allocated_winners,
+] : null),
         displayedWinners: @js($currentPrize?->winners->pluck('attendee.raffle_number')->values()->all() ?? []),
         spinningNumber: @js($currentPrize?->winners->last()?->attendee?->raffle_number ?? '--------'),
         animating: false,
@@ -130,43 +137,56 @@ async toggleFullscreen() {
         },
 
         async animateWinners(numbers) {
-            if (this.animating) return;
-            this.animating = true;
-            this.displayedWinners = [];
-            this.spinningNumber = '--------';
-            this.falling = false;
-            this.fallingNumber = '';
-            await this.$nextTick();
+    if (this.animating) return;
 
-            for (const winner of numbers) {
-                for (let i = 0; i < 5; i++) {
-                    this.spinningNumber = numbers[Math.floor(Math.random() * numbers.length)] ?? '--------';
-                    await this.sleep(30);
-                }
-                this.spinningNumber = winner;
-                await this.sleep(50);
-                await this.dropWinner(winner);
-            }
+    this.animating = true;
+    this.displayedWinners = [];
+    this.spinningNumber = '--------';
+    this.falling = false;
+    this.fallingNumber = '';
 
-           this.spinningNumber = numbers.at(-1) ?? '--------';
+    // Continuously shuffle the main number.
+    const shuffleInterval = setInterval(() => {
+        this.spinningNumber =
+            numbers[Math.floor(Math.random() * numbers.length)]
+            ?? '--------';
+    }, 40);
 
-// Record the announcement after all winners are revealed.
-try {
-    await this.$wire.markPrizeAsAnnounced(this.currentPrizeId);
-} catch (error) {
-    console.error('Failed to record prize announcement:', error);
-}
+    try {
+        await this.$nextTick();
 
-this.animating = false;
-
-const next = this.pendingDraws.shift();
-
-if (next && next.prizeId !== this.currentPrizeId) {
-    await this.startDrawAnimation(next);
-}
+        // Reveal winners using the falling animation.
+        for (const winner of numbers) {
+            await this.dropWinner(winner);
+            await this.sleep(40);
         }
+
+    } finally {
+        // Stop shuffling after all winners have landed.
+        clearInterval(shuffleInterval);
+
+        this.spinningNumber = numbers.at(-1) ?? '--------';
+    }
+
+    // Record the announcement.
+    try {
+        await this.$wire.markPrizeAsAnnounced(this.currentPrizeId);
+    } catch (error) {
+        console.error('Failed to record prize announcement:', error);
+    }
+
+    this.animating = false;
+
+    // Process the next queued draw.
+    const next = this.pendingDraws.shift();
+
+    if (next && next.prizeId !== this.currentPrizeId) {
+        await this.startDrawAnimation(next);
+    }
+}
     }"
     x-on:audience-draw-detected.window="receiveDraw($event.detail)"
+    x-on:audience-upcoming-prize.window="upcomingPrize = $event.detail.prize"
     x-on:fullscreenchange.document="isFullscreen = !!document.fullscreenElement"
     class="raffle-audience bg-slate-950 text-white"
 >
@@ -219,10 +239,10 @@ if (next && next.prizeId !== this.currentPrizeId) {
             <div class="relative flex h-full min-h-0 flex-col items-center justify-center gap-2 px-3 py-2 text-center sm:px-6">
                 <div class="flex flex-wrap items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-wider sm:text-xs">
                     <span class="rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1 text-orange-300"
-                          x-text="sequenceNumber ? `Sequence ${sequenceNumber}` : 'Awaiting Draw'"></span>
+                          x-text="sequenceNumber ? `Round ${sequenceNumber}` : 'Awaiting Draw'"</span>
                     <span x-show="itemNumber" x-cloak
                           class="rounded-full border border-slate-600 bg-slate-800 px-3 py-1 text-slate-300"
-                          x-text="`Prize Item ${itemNumber}`"></span>
+                          x-text="`Prize ${itemNumber}`"></span>
                 </div>
 
                 <h2 class="raffle-prize-name max-w-full font-black leading-tight text-white" x-text="prizeName"></h2>
@@ -276,9 +296,68 @@ if (next && next.prizeId !== this.currentPrizeId) {
             </div>
         </section>
 
-        <footer class="raffle-footer flex items-center justify-center text-[10px] text-slate-500 sm:text-xs">
-            MAMSAR Raffle Management System
-        </footer>
+        <footer class="raffle-footer flex min-w-0 flex-col gap-1">
+
+    {{-- Upcoming Prize --}}
+    <div
+        x-show="!animating && upcomingPrize !== null"
+        x-cloak
+        class="flex min-w-0 items-center gap-3 rounded-xl border border-orange-500/30 bg-orange-500/5 px-3 py-2 sm:gap-4 sm:px-5"
+    >
+        {{-- Gift Icon --}}
+        <div class="flex shrink-0 items-center justify-center rounded-xl border border-orange-500/20 bg-orange-500/10 p-2.5 text-orange-400 sm:p-3">
+            <flux:icon.gift class="size-6 sm:size-8" />
+        </div>
+
+        {{-- Upcoming Prize Information --}}
+        <div class="min-w-0 flex-1">
+            <p
+                class="text-[9px] font-bold uppercase tracking-widest text-orange-400 sm:text-xs"
+                x-text="upcomingPrize
+                    ? `Up Next · Round ${upcomingPrize.round} · Prize ${upcomingPrize.item} of ${upcomingPrize.totalItems}`
+                    : ''"
+            ></p>
+
+            <h3
+                class="raffle-upcoming-name truncate font-black leading-tight text-white"
+                x-text="upcomingPrize?.name ?? ''"
+            ></h3>
+        </div>
+
+        {{-- Number of Lucky Winners --}}
+        <div class="shrink-0 border-l border-orange-500/20 pl-3 text-center sm:pl-5">
+            <p
+                class="raffle-upcoming-count font-black leading-none text-orange-400"
+                x-text="upcomingPrize?.winners ?? 0"
+            ></p>
+
+            <p class="mt-1 text-[9px] font-bold uppercase tracking-wider text-slate-400 sm:text-xs">
+                Lucky Winners
+            </p>
+        </div>
+    </div>
+
+    {{-- Raffle Completed --}}
+    <div
+        x-show="!animating && upcomingPrize === null && currentPrizeId !== null"
+        x-cloak
+        class="rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-4 py-3 text-center"
+    >
+        <p class="text-xs font-bold uppercase tracking-widest text-emerald-400">
+            Raffle Completed
+        </p>
+
+        <p class="text-lg font-black text-white sm:text-xl">
+            Congratulations to All Our Lucky Winners!
+        </p>
+    </div>
+
+    {{-- Footer Branding --}}
+    <div class="text-center text-[10px] text-slate-500 sm:text-xs">
+        MAMSAR Raffle Management System
+    </div>
+
+</footer>
     </div>
 </div>
 
@@ -301,6 +380,13 @@ if (next && next.prizeId !== this.currentPrizeId) {
     }
     .raffle-header { padding: 0 2px clamp(5px, 0.7vh, 10px); }
     .raffle-footer { min-height: 12px; }
+    .raffle-upcoming-name {
+    font-size: clamp(14px, min(2.2vw, 3vh), 32px);
+}
+
+.raffle-upcoming-count {
+    font-size: clamp(20px, min(3vw, 4vh), 42px);
+}
     .raffle-prize-name { font-size: clamp(17px, min(2.8vw, 3.7vh), 42px); }
     .raffle-number-panel { flex: 1; max-height: 65%; }
     .raffle-main-number { font-size: clamp(28px, min(5.5vw, 8vh), 90px); }

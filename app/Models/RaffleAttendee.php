@@ -25,4 +25,9 @@ class RaffleAttendee extends Model
             'raffle_attendee_id'
         );
     }
+    
+    public function reservedParticipant()
+{
+    return $this->hasOne(RaffleReservedParticipant::class);
+}
 }
