@@ -11,6 +11,8 @@ use App\Livewire\Raffle\ResultsSummary;
 use App\Livewire\Raffle\WinnerSummary;
 use App\Livewire\Raffle\ReservedParticipants;
 
+use App\Models\RaffleEvent;
+
 Route::view('/', 'welcome')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
@@ -38,5 +40,49 @@ Route::get('/', Events::class)
 
     Route::get('/raffle/{event}/reserved-participants', ReservedParticipants::class)
     ->name('raffle.reserved-participants');
+
+    Route::get('/raffle/{event}/winners/print/{sequence}', function (
+    RaffleEvent $event,
+    int $sequence
+) {
+    abort_unless(
+        in_array($event->status, [
+            'ready',
+            'ongoing',
+            'completed',
+        ], true),
+        403
+    );
+
+    $currentSequence = $event->sequences()
+        ->where('sequence_number', $sequence)
+        ->with([
+            'prizes' => function ($query) {
+                $query->where('status', 'completed')
+                    ->whereNotNull('announced_at')
+                    ->whereHas('winners')
+                    ->orderBy('item_number')
+                    ->with([
+                        'winners' => function ($query) {
+                            $query->orderBy('id')
+                                ->with('attendee');
+                        },
+                    ]);
+            },
+        ])
+        ->firstOrFail();
+
+    $totalWinners = $currentSequence->prizes->sum(
+        fn ($prize) => $prize->winners->count()
+    );
+
+    return view('raffle.print-winners', [
+        'event' => $event,
+        'currentSequence' => $currentSequence,
+        'totalWinners' => $totalWinners,
+    ]);
+})
+    ->where('sequence', '[1-9]')
+    ->name('raffle.winners.print');
 
 require __DIR__.'/settings.php';

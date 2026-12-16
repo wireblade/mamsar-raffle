@@ -45,6 +45,20 @@ wire:poll.3s.keep-alive="followLatestDraw"
 
     <div class="ml-auto flex flex-wrap items-center gap-2">
 
+        <a href="{{ route('raffle.winners.print', [
+        'event' => $event->id,
+        'sequence' => $selectedSequence,
+    ]) }}"
+    target="_blank"
+    rel="noopener noreferrer"
+    class="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-700 transition hover:border-orange-500 hover:text-orange-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:text-orange-400">
+
+    <flux:icon.printer class="size-5" />
+
+    Print Round {{ $selectedSequence }}
+
+</a>
+
         <button
     type="button"
     wire:click="toggleAutoFollow"

@@ -1,4 +1,15 @@
 <div @if (! $canEdit) wire:poll.3s @endif class="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
+
+    {{-- Back to Events --}}
+    <a href="{{ route('raffle.events') }}"
+        wire:navigate
+        class="inline-flex items-center gap-2 text-sm font-medium text-zinc-500 transition hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400">
+
+        <flux:icon.arrow-left class="size-4" />
+
+        Back to Events
+    </a>
+
     {{-- Header --}}
     <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
