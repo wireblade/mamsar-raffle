@@ -7,6 +7,22 @@ use Illuminate\Validation\ValidationException;
 
 class RaffleReservedAllocationService
 {
+
+
+private function effectiveEligibleRounds(
+    RaffleEvent $event,
+    array $rounds
+): array {
+    $rounds = array_map('intval', $rounds);
+
+    if ($event->deferred_round_one_enabled) {
+        $rounds = array_diff($rounds, [1]);
+    }
+
+    return array_values(array_unique($rounds));
+}
+
+
     public function validateCapacity(RaffleEvent $event): void
     {
         $pools = $event->reservedPools()
@@ -27,7 +43,10 @@ class RaffleReservedAllocationService
 
         // Validate each pool's eligible rounds.
         foreach ($pools as $pool) {
-            $rounds = $pool->eligible_rounds ?? [];
+            $rounds = $this->effectiveEligibleRounds(
+    $event,
+    $pool->eligible_rounds ?? []
+);
 
             if (empty($rounds)) {
                 throw ValidationException::withMessages([
@@ -61,14 +80,19 @@ class RaffleReservedAllocationService
                 fn ($round) => $capacities[$round] ?? 0
             );
 
-            $requiredSlots = $pools
-                ->filter(function ($pool) use ($rounds) {
-                    return empty(array_diff(
-                        $pool->eligible_rounds ?? [],
-                        $rounds
-                    ));
-                })
-                ->sum('participants_count');
+           
+$requiredSlots = $pools
+    ->filter(function ($pool) use ($rounds, $event) {
+        return empty(array_diff(
+            $this->effectiveEligibleRounds(
+                $event,
+                $pool->eligible_rounds ?? []
+            ),
+            $rounds
+        ));
+    })
+    ->sum('participants_count');
+
 
             if ($requiredSlots > $availableSlots) {
 
@@ -124,6 +148,31 @@ class RaffleReservedAllocationService
             }
         }
 
+
+// Prevent conflicting Deferred Round 1 assignments.
+if ($event->deferred_round_one_enabled) {
+
+    $deferredNumbers = $event->deferred_round_one_numbers ?? [];
+
+    $conflicts = $participants->filter(
+        fn ($participant) => in_array(
+            (string) $participant->attendee->raffle_number,
+            $deferredNumbers,
+            true
+        )
+    );
+
+    if ($conflicts->isNotEmpty()) {
+        throw ValidationException::withMessages([
+            'eventStatus' =>
+                'The following Deferred Round 1 participants '
+                . 'are also included in reserved pools: '
+                . $conflicts->pluck('attendee.raffle_number')->implode(', '),
+        ]);
+    }
+}
+
+
         $this->validateCapacity($event);
 
         $sequences = $event->sequences()
@@ -155,10 +204,10 @@ class RaffleReservedAllocationService
         // Determine which slots each participant may receive.
         foreach ($participants as $participant) {
 
-            $rounds = array_map(
-                'intval',
-                $participant->pool->eligible_rounds ?? []
-            );
+           $rounds = $this->effectiveEligibleRounds(
+    $event,
+    $participant->pool->eligible_rounds ?? []
+);
 
             $eligibleSlots[$participant->id] = [];
 

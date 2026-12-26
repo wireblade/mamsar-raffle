@@ -21,6 +21,8 @@ class RaffleEvent extends Model
 'voice_uri',
 'voice_command',
 'voice_command_version',
+'deferred_round_one_enabled',
+'deferred_round_one_numbers',
     ];
 
     protected function casts(): array
@@ -34,6 +36,8 @@ class RaffleEvent extends Model
 'voice_rate' => 'float',
 'voice_volume' => 'float',
 'voice_command_version' => 'integer',
+'deferred_round_one_enabled' => 'boolean',
+'deferred_round_one_numbers' => 'array',
         ];
     }
 

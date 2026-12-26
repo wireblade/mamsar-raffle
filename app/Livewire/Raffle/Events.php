@@ -75,6 +75,98 @@ class Events extends Component
     }
 
 
+public function enableDeferredRoundOne(int $eventId): void
+{
+    $this->resetValidation('eventStatus');
+
+    DB::transaction(function () use ($eventId) {
+        $event = RaffleEvent::query()
+            ->lockForUpdate()
+            ->findOrFail($eventId);
+
+        if (! in_array($event->status, ['draft', 'registration'], true)) {
+            throw ValidationException::withMessages([
+                'eventStatus' => 'Deferred Round 1 can only be enabled before registration closes.',
+            ]);
+        }
+
+        if ($event->deferred_round_one_enabled) {
+            throw ValidationException::withMessages([
+                'eventStatus' => 'Deferred Round 1 is already enabled.',
+            ]);
+        }
+
+        $configuredNumbers = config('raffle_deferred.numbers', []);
+
+        foreach ($configuredNumbers as $number) {
+            if (! preg_match('/^\d{1,4}$/', (string) $number)
+                || (int) $number < 1) {
+                throw ValidationException::withMessages([
+                    'eventStatus' => 'The deferred raffle configuration contains an invalid raffle number.',
+                ]);
+            }
+        }
+
+        $numbers = collect($configuredNumbers)
+            ->map(fn ($number) => str_pad(
+                (string) $number,
+                4,
+                '0',
+                STR_PAD_LEFT
+            ))
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        if (empty($numbers)) {
+            throw ValidationException::withMessages([
+                'eventStatus' => 'No deferred raffle numbers have been configured.',
+            ]);
+        }
+
+        $event->update([
+            'deferred_round_one_enabled' => true,
+            'deferred_round_one_numbers' => $numbers,
+        ]);
+    });
+
+    session()->flash(
+        'success',
+        'Deferred Round 1 has been enabled successfully.'
+    );
+}
+
+
+public function disableDeferredRoundOne(int $eventId): void
+{
+    $this->resetValidation('eventStatus');
+
+    DB::transaction(function () use ($eventId) {
+        $event = RaffleEvent::query()
+            ->lockForUpdate()
+            ->findOrFail($eventId);
+
+        if (! in_array($event->status, ['draft', 'registration'], true)) {
+            throw ValidationException::withMessages([
+                'eventStatus' => 'Deferred Round 1 can only be disabled before registration closes.',
+            ]);
+        }
+
+        $event->update([
+            'deferred_round_one_enabled' => false,
+            'deferred_round_one_numbers' => null,
+        ]);
+    });
+
+    session()->flash(
+        'success',
+        'Deferred Round 1 has been disabled successfully.'
+    );
+}
+
+
+
 public function openRegistration(int $eventId): void
 {
     
@@ -126,6 +218,47 @@ public function closeRegistration(
 
         
 $attendeeCount = $event->attendees()->count();
+
+// Determine the exclusive Round 1 participant count.
+$deferredRoundOneWinners = null;
+
+if ($event->deferred_round_one_enabled) {
+
+    $deferredNumbers = collect(
+        $event->deferred_round_one_numbers ?? []
+    )->unique()->values();
+
+    if ($deferredNumbers->isEmpty()) {
+        $this->addError(
+            'eventStatus',
+            'Deferred Round 1 is enabled, but no participants have been configured.'
+        );
+
+        return;
+    }
+
+    // Verify that all predefined participants are registered.
+    $registeredNumbers = $event->attendees()
+        ->whereIn('raffle_number', $deferredNumbers->all())
+        ->pluck('raffle_number');
+
+    $missingNumbers = $deferredNumbers
+        ->diff($registeredNumbers)
+        ->values();
+
+    if ($missingNumbers->isNotEmpty()) {
+        $this->addError(
+            'eventStatus',
+            'The following Deferred Round 1 participants are not registered: '
+            . $missingNumbers->implode(', ')
+        );
+
+        return;
+    }
+
+    $deferredRoundOneWinners = $deferredNumbers->count();
+}
+
 
 // Get sequences 3–9 and their configured prize items.
 $fixedSequences = $event->sequences()
@@ -229,11 +362,13 @@ foreach ($sequences as $sequence) {
         ->all();
 }
 
-// Calculate the dynamic allocation.
+
+// Calculate the dynamic or deferred allocation.
 try {
     $allocation = $allocationService->calculate(
         $attendeeCount,
-        $prizeTargets
+        $prizeTargets,
+        $deferredRoundOneWinners
     );
 } catch (\InvalidArgumentException $e) {
     $this->addError('eventStatus', $e->getMessage());

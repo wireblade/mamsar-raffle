@@ -7,9 +7,10 @@ use InvalidArgumentException;
 class RaffleAllocationService
 {
     public function calculate(
-        int $totalAttendees,
-        array $sequences
-    ): array {
+    int $totalAttendees,
+    array $sequences,
+    ?int $deferredRoundOneWinners = null
+): array {
         $reservedWinners = 0;
 
         // Calculate exact reserved winners for Sequences 3–9.
@@ -58,7 +59,52 @@ class RaffleAllocationService
             }
         }
 
-        $totalWeight = array_sum($allDynamicItems);
+       
+// Special allocation when Deferred Round 1 is enabled.
+if ($deferredRoundOneWinners !== null) {
+
+    if ($deferredRoundOneWinners < 1) {
+        throw new InvalidArgumentException(
+            'Deferred Round 1 must have at least one participant.'
+        );
+    }
+
+    if ($deferredRoundOneWinners > $remainingWinners) {
+        throw new InvalidArgumentException(
+            'Not enough attendees for Deferred Round 1 and the fixed prizes in Rounds 3–9.'
+        );
+    }
+
+    // Round 1 is exclusive to predefined participants.
+    $sequence1Winners = $deferredRoundOneWinners;
+
+    // Round 2 receives all remaining flexible allocations.
+    $sequence2Winners = $remainingWinners - $sequence1Winners;
+
+    // Distribute Round 1 prizes proportionally.
+    $sequence1Allocation = $this->distributeProportionally(
+        $sequence1Winners,
+        $sequence1Items
+    );
+
+    // Distribute Round 2 prizes proportionally.
+    $sequence2Allocation = $this->distributeProportionally(
+        $sequence2Winners,
+        $sequence2Items
+    );
+
+    return [
+        1 => [
+            'total_winners' => array_sum($sequence1Allocation),
+            'per_item' => $sequence1Allocation,
+        ],
+        2 => [
+            'total_winners' => array_sum($sequence2Allocation),
+            'per_item' => $sequence2Allocation,
+        ],
+    ];
+}
+
 
         // Distribute remaining winners proportionally per item.
         $allocatedItems = $this->distributeProportionally(

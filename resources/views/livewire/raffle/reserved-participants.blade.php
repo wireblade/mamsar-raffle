@@ -1,5 +1,19 @@
 <div @if (! $canEdit) wire:poll.3s @endif class="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
 
+@php
+    $deferredEnabled = (bool) $event->deferred_round_one_enabled;
+
+    $effectiveRounds = function (array $rounds) use ($deferredEnabled) {
+        $rounds = array_map('intval', $rounds);
+
+        if ($deferredEnabled) {
+            $rounds = array_diff($rounds, [1]);
+        }
+
+        return array_values(array_unique($rounds));
+    };
+@endphp
+
     {{-- Back to Events --}}
     <a href="{{ route('raffle.events') }}"
         wire:navigate
@@ -96,6 +110,30 @@
         Each reserved participant may receive only one prize.
         Prizes are assigned in advance when registration closes. The results columns show recorded awards only. Guaranteed selections must be disclosed and auditable.
     </div>
+
+
+@if ($deferredEnabled)
+    <div class="rounded-xl border border-blue-200
+                bg-blue-50 p-4 text-sm text-blue-800
+                dark:border-blue-900 dark:bg-blue-950/30
+                dark:text-blue-300">
+
+        <p class="font-semibold">
+            Deferred Round 1 is enabled
+        </p>
+
+        <p class="mt-1">
+            Round 1 is exclusively allocated to
+            {{ count($event->deferred_round_one_numbers ?? []) }}
+            predefined participants.
+            Regular reserved pools cannot receive Round 1 prizes.
+            Original pool configurations are preserved.
+        </p>
+
+    </div>
+@endif
+
+
     @unless ($canEdit)
         <div class="rounded-xl border border-amber-200
                     bg-amber-50 p-4 text-sm text-amber-700
@@ -177,7 +215,7 @@
                             Reserved participants
                         </p>
                         <div class="mt-4 flex flex-wrap gap-1.5">
-                            @forelse ($pool->eligible_rounds ?? [] as $round)
+                            @forelse ($effectiveRounds($pool->eligible_rounds ?? []) as $round)
                                 <span class="rounded-md bg-orange-100
                                              px-2 py-1 text-xs font-medium
                                              text-orange-700
@@ -267,7 +305,7 @@
                                     justify-between gap-2">
                             <label class="text-sm font-medium
                                           text-zinc-700 dark:text-zinc-300">
-                                Eligible Rounds
+                                Configured Eligible Rounds
                             </label>
                             @if ($canEdit)
                                 <div class="flex gap-3">
@@ -286,6 +324,24 @@
                                 </div>
                             @endif
                         </div>
+
+
+@if ($deferredEnabled)
+    <div class="mb-3 rounded-lg bg-blue-50 p-3
+                text-xs text-blue-700
+                dark:bg-blue-950/30 dark:text-blue-300">
+
+        Round 1 is temporarily excluded from prize allocation.
+        Your original round selections will be preserved.
+
+        <p class="mt-2 font-semibold">
+            Effective eligible rounds:
+            {{ implode(', ', $effectiveRounds($eligibleRounds)) ?: 'None' }}
+        </p>
+
+    </div>
+@endif
+
                         <div class="grid grid-cols-3 gap-3">
                             @foreach ($sequences as $sequence)
                                 <label
@@ -468,20 +524,26 @@
                                                    text-orange-500">
                                             {{ $participant->attendee->raffle_number }}
                                         </td>
-                                        <td class="px-4 py-4">
-                                            <div class="flex flex-wrap gap-1">
-                                                @foreach ($selectedPool->eligible_rounds ?? [] as $round)
-                                                    <span class="rounded-md
-                                                                 bg-orange-100
-                                                                 px-2 py-1 text-xs
-                                                                 text-orange-700
-                                                                 dark:bg-orange-950
-                                                                 dark:text-orange-400">
-                                                        {{ $round }}
-                                                    </span>
-                                                @endforeach
-                                            </div>
-                                        </td>
+                                        
+<td class="px-4 py-4">
+    <div class="flex flex-wrap gap-1">
+        @forelse ($effectiveRounds($selectedPool->eligible_rounds ?? []) as $round)
+            <span class="rounded-md
+                         bg-orange-100
+                         px-2 py-1 text-xs
+                         text-orange-700
+                         dark:bg-orange-950
+                         dark:text-orange-400">
+                {{ $round }}
+            </span>
+        @empty
+            <span class="text-xs text-amber-500">
+                No eligible rounds
+            </span>
+        @endforelse
+    </div>
+</td>
+
 
                                         <td class="px-4 py-4 whitespace-nowrap">
                                             @if ($isAwarded)

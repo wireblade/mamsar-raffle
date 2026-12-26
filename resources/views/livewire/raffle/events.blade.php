@@ -79,7 +79,31 @@
                 <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
                     @forelse ($events as $event)
                         <tr wire:key="event-{{ $event->id }}" class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
-                            <td class="px-5 py-4 font-semibold text-zinc-900 dark:text-white">{{ $event->name }}</td>
+                            
+<td class="px-5 py-4">
+
+    <div class="font-semibold text-zinc-900 dark:text-white">
+        {{ $event->name }}
+    </div>
+
+    @if ($event->deferred_round_one_enabled)
+
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+
+            <span class="inline-flex items-center rounded-full bg-orange-100 px-2.5 py-1 text-xs font-medium text-orange-700 dark:bg-orange-900/30 dark:text-orange-300">
+                Deferred Round 1
+            </span>
+
+            <span class="text-xs text-zinc-500 dark:text-zinc-400">
+                {{ count($event->deferred_round_one_numbers ?? []) }} participants
+            </span>
+
+        </div>
+
+    @endif
+
+</td>
+
                             <td class="whitespace-nowrap px-5 py-4 text-zinc-600 dark:text-zinc-300">{{ $event->event_date?->format('M d, Y') ?? 'Not set' }}</td>
                             <td class="px-5 py-4 tabular-nums text-zinc-600 dark:text-zinc-300">{{ number_format($event->attendees_count) }}</td>
                             <td class="px-5 py-4 tabular-nums text-zinc-600 dark:text-zinc-300">{{ $event->sequences_count }} / 9</td>
@@ -128,7 +152,7 @@
             const rect = this.$refs.trigger.getBoundingClientRect();
 
             const menuWidth = 208;
-            const menuHeight = 230;
+            const menuHeight = 270;
 
             const spaceBelow = window.innerHeight - rect.bottom;
             const showAbove = spaceBelow < menuHeight
@@ -203,6 +227,43 @@
             >
                 Reserved Pools
             </a>
+
+
+{{-- Deferred Round 1 --}}
+@if (in_array($event->status, ['draft', 'registration'], true))
+
+    @if ($event->deferred_round_one_enabled)
+
+        <button
+            type="button"
+            wire:click="disableDeferredRoundOne({{ $event->id }})"
+            wire:confirm="Disable Deferred Round 1 and restore normal raffle behavior?"
+            wire:loading.attr="disabled"
+            wire:target="disableDeferredRoundOne({{ $event->id }})"
+            x-on:click="open = false"
+            class="block w-full rounded-lg px-4 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20"
+        >
+            Disable Deferred Round 1
+        </button>
+
+    @else
+
+        <button
+            type="button"
+            wire:click="enableDeferredRoundOne({{ $event->id }})"
+            wire:confirm="Enable Deferred Round 1 using the predefined raffle numbers?"
+            wire:loading.attr="disabled"
+            wire:target="enableDeferredRoundOne({{ $event->id }})"
+            x-on:click="open = false"
+            class="block w-full rounded-lg px-4 py-2 text-left text-sm font-medium text-orange-600 hover:bg-orange-50 dark:text-orange-400 dark:hover:bg-orange-900/20"
+        >
+            Enable Deferred Round 1
+        </button>
+
+    @endif
+
+@endif
+
 
             @if (in_array($event->status, ['ready', 'ongoing', 'completed']))
                 <a

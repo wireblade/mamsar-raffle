@@ -8,6 +8,8 @@
 
     <title>{{ config('app.name', 'Laravel') }}</title>
 
+    <link rel="icon" href="/mamsar.ico" sizes="any">
+
 @fonts
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 @fluxAppearance
