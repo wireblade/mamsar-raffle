@@ -10,10 +10,12 @@ class RaffleReservedPool extends Model
         'raffle_event_id',
         'name',
         'eligible_rounds',
+        'configured_numbers',
     ];
 
     protected $casts = [
         'eligible_rounds' => 'array',
+        'configured_numbers' => 'array',
     ];
 
     public function event()

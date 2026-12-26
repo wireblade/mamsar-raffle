@@ -7,6 +7,11 @@ use Livewire\Component;
 
 class TestDataGenerator extends Component
 {
+    public function mount(): void
+    {
+        $this->authorizeTestAccess();
+    }
+
     private function authorizeTestAccess(): void
     {
         abort_unless(
@@ -15,13 +20,9 @@ class TestDataGenerator extends Component
         );
     }
 
-    public function mount(): void
-    {
-        $this->authorizeTestAccess();
-    }
-
-    public function generateTestData(RaffleTestDataService $service): void
-    {
+    public function generateTestData(
+        RaffleTestDataService $service
+    ): void {
         $this->authorizeTestAccess();
 
         $service->generate();
@@ -37,15 +38,16 @@ class TestDataGenerator extends Component
         );
     }
 
-    public function resetTestData(RaffleTestDataService $service): void
-    {
+    public function resetTestData(
+        RaffleTestDataService $service
+    ): void {
         $this->authorizeTestAccess();
 
         $service->reset();
 
         session()->flash(
             'generator_success',
-            'All raffle events, attendees, sequences, prizes, and winners have been deleted successfully.'
+            'All raffle data has been reset successfully.'
         );
 
         $this->redirectRoute(

@@ -20,16 +20,57 @@
                 {{ $event->name }}
             </p>
         </div>
-        @if ($canEdit)
+       
+@if ($canEdit)
+    <div class="flex flex-wrap items-center gap-3">
+
+        {{-- Generate Configured Reserved Pools --}}
+        @if ($event->status === 'registration')
             <button
                 type="button"
-                wire:click="resetForm"
-                class="rounded-lg bg-orange-600 px-4 py-2.5
-                       text-sm font-semibold text-white
-                       transition hover:bg-orange-700">
-                + Create Pool
+                wire:click="generateReservedPools"
+                wire:confirm="Generate the configured reserved pools using the registered raffle numbers?"
+                wire:loading.attr="disabled"
+                wire:target="generateReservedPools"
+                class="inline-flex items-center gap-2 rounded-lg
+                       border border-orange-600 px-4 py-2.5
+                       text-sm font-semibold text-orange-600
+                       transition hover:bg-orange-50
+                       dark:border-orange-500 dark:text-orange-400
+                       dark:hover:bg-orange-950/30
+                       disabled:cursor-not-allowed disabled:opacity-50">
+
+                <flux:icon.users
+                    class="size-4"
+                    wire:loading.remove
+                    wire:target="generateReservedPools" />
+
+                <span wire:loading.remove
+                      wire:target="generateReservedPools">
+                    Generate Reserved Pools
+                </span>
+
+                <span wire:loading
+                      wire:target="generateReservedPools">
+                    Generating...
+                </span>
+
             </button>
         @endif
+
+        {{-- Manual Create Pool --}}
+        <button
+            type="button"
+            wire:click="resetForm"
+            class="rounded-lg bg-orange-600 px-4 py-2.5
+                   text-sm font-semibold text-white
+                   transition hover:bg-orange-700">
+            + Create Pool
+        </button>
+
+    </div>
+@endif
+
     </div>
     {{-- Flash Message --}}
     @if (session()->has('reserved_message'))

@@ -5,6 +5,7 @@
     x-on:raffle-animation-finished.window="drawAnimating = false"
     class="mx-auto w-full max-w-7xl space-y-5 p-4 sm:p-6 lg:p-8"
 >
+
     {{-- Notifications --}}
     @if (session()->has('draw_success'))
         <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 4500)" x-show="show"
@@ -60,6 +61,251 @@
             </div>
         </div>
     </section>
+
+    {{-- Voice Announcer Control --}}
+<section
+    x-data="{ voicePanelOpen: false }"
+    class="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900"
+>
+    {{-- Panel Header --}}
+    <button
+        type="button"
+        @click="voicePanelOpen = !voicePanelOpen"
+        class="flex w-full items-center justify-between gap-4 p-5 text-left transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+    >
+        <div class="flex items-center gap-3">
+            <div class="rounded-xl bg-orange-50 p-3 text-orange-600 dark:bg-orange-500/10 dark:text-orange-400">
+                <flux:icon.speaker-wave class="size-6" />
+            </div>
+
+            <div>
+                <flux:heading size="lg">
+                    Voice Announcer
+                </flux:heading>
+
+                <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                    Remotely control audience audio
+                </p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <span @class([
+                'rounded-full px-3 py-1 text-xs font-semibold',
+                'bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-400' => $voiceEnabled,
+                'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400' => ! $voiceEnabled,
+            ])>
+                {{ $voiceEnabled ? 'Enabled' : 'Disabled' }}
+            </span>
+
+            <div
+                class="text-zinc-400 transition-transform"
+                :class="{ 'rotate-180': voicePanelOpen }"
+            >
+                <flux:icon.chevron-down class="size-5" />
+            </div>
+        </div>
+    </button>
+
+    {{-- Panel Content --}}
+    <div
+        x-show="voicePanelOpen"
+        x-collapse
+        x-cloak
+        class="space-y-5 border-t border-zinc-200 p-5 dark:border-zinc-700 sm:p-6"
+    >
+        {{-- Enable / Disable --}}
+        <div class="flex items-center justify-between gap-4">
+            <div>
+                <h3 class="font-semibold text-zinc-900 dark:text-white">
+                    Enable Voice Announcer
+                </h3>
+
+                <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                    Play announcements on the Audience Display.
+                </p>
+            </div>
+
+            <button
+                type="button"
+                wire:click="toggleVoice"
+                wire:loading.attr="disabled"
+                wire:target="toggleVoice"
+                role="switch"
+                aria-label="Enable Voice Announcer"
+                aria-checked="{{ $voiceEnabled ? 'true' : 'false' }}"
+                @class([
+                    'relative h-7 w-12 shrink-0 rounded-full transition-colors',
+                    'bg-orange-600' => $voiceEnabled,
+                    'bg-zinc-300 dark:bg-zinc-700' => ! $voiceEnabled,
+                ])
+            >
+                <span @class([
+                    'absolute left-1 top-1 size-5 rounded-full bg-white shadow transition-transform',
+                    'translate-x-5' => $voiceEnabled,
+                    'translate-x-0' => ! $voiceEnabled,
+                ])></span>
+            </button>
+        </div>
+
+        {{-- Voice Settings --}}
+        <div class="grid grid-cols-1 gap-5 border-t border-zinc-200 pt-5 dark:border-zinc-700 lg:grid-cols-3">
+
+            {{-- Announcement Mode --}}
+            <div class="space-y-2">
+                <label class="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                    Announcement Mode
+                </label>
+
+                <select
+                    wire:model="voiceMode"
+                    class="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-sm text-zinc-900 focus:border-orange-500 focus:ring-orange-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                >
+                    <option value="smart">
+                        Smart Mode
+                    </option>
+
+                    <option value="prize">
+                        Prize Only
+                    </option>
+
+                    <option value="full">
+                        Full Announcement
+                    </option>
+                </select>
+
+                <p class="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                    Smart Mode reads numbers only when there
+                    are 10 or fewer winners.
+                </p>
+
+                @error('voiceMode')
+                    <p class="text-xs text-red-600 dark:text-red-400">
+                        {{ $message }}
+                    </p>
+                @enderror
+            </div>
+
+            {{-- Speech Speed --}}
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <label class="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                        Speech Speed
+                    </label>
+
+                    <span class="rounded-lg bg-orange-50 px-2 py-1 text-sm font-semibold text-orange-600 dark:bg-orange-500/10 dark:text-orange-400">
+                        {{ number_format($voiceRate, 1) }}x
+                    </span>
+                </div>
+
+                <input
+                    type="range"
+                    wire:model.live="voiceRate"
+                    min="0.5"
+                    max="2"
+                    step="0.1"
+                    class="w-full cursor-pointer accent-orange-500"
+                >
+
+                <div class="flex justify-between text-xs text-zinc-500">
+                    <span>Slow</span>
+                    <span>Fast</span>
+                </div>
+
+                @error('voiceRate')
+                    <p class="text-xs text-red-600 dark:text-red-400">
+                        {{ $message }}
+                    </p>
+                @enderror
+            </div>
+
+            {{-- Volume --}}
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <label class="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                        Volume
+                    </label>
+
+                    <span class="rounded-lg bg-orange-50 px-2 py-1 text-sm font-semibold text-orange-600 dark:bg-orange-500/10 dark:text-orange-400">
+                        {{ round($voiceVolume * 100) }}%
+                    </span>
+                </div>
+
+                <input
+                    type="range"
+                    wire:model.live="voiceVolume"
+                    min="0"
+                    max="1"
+                    step="0.1"
+                    class="w-full cursor-pointer accent-orange-500"
+                >
+
+                <div class="flex justify-between text-xs text-zinc-500">
+                    <span>Mute</span>
+                    <span>Maximum</span>
+                </div>
+
+                @error('voiceVolume')
+                    <p class="text-xs text-red-600 dark:text-red-400">
+                        {{ $message }}
+                    </p>
+                @enderror
+            </div>
+        </div>
+
+        {{-- Action Buttons --}}
+        <div class="flex flex-wrap items-center gap-3 border-t border-zinc-200 pt-5 dark:border-zinc-700">
+
+            {{-- Test Voice --}}
+            <flux:button
+                type="button"
+                variant="outline"
+                icon="play"
+                wire:click="testVoice"
+                wire:loading.attr="disabled"
+                wire:target="testVoice"
+            >
+                Test Voice
+            </flux:button>
+
+            {{-- Stop Voice --}}
+            <button
+                type="button"
+                wire:click="stopVoice"
+                wire:loading.attr="disabled"
+                wire:target="stopVoice"
+                class="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-600 transition hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
+            >
+                <flux:icon.stop class="size-4" />
+                Stop Voice
+            </button>
+
+            {{-- Save Settings --}}
+            <flux:button
+                type="button"
+                variant="primary"
+                icon="check"
+                wire:click="saveVoiceSettings"
+                wire:loading.attr="disabled"
+                wire:target="saveVoiceSettings"
+                class="ml-auto !bg-orange-600 !text-white hover:!bg-orange-700"
+            >
+                Save Voice Settings
+            </flux:button>
+        </div>
+
+        {{-- Information --}}
+        <div class="flex items-start gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
+            <flux:icon.information-circle class="mt-0.5 size-5 shrink-0 text-zinc-500 dark:text-zinc-400" />
+
+            <p class="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+                Voice announcements are played on the Audience
+                Display computer. Make sure audio is activated
+                and the speakers are connected.
+            </p>
+        </div>
+    </div>
+</section>
 
     {{-- Overall progress, derived only from already-provided sequence/prize data --}}
     @php

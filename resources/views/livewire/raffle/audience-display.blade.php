@@ -26,7 +26,17 @@
 screenHeight: window.innerHeight,
 
 isFullscreen: !!document.fullscreenElement,
+voiceEnabled: false,
 
+voiceSupported: 'speechSynthesis' in window,
+voiceMode: 'smart',
+voiceRate: 1.2,
+voiceVolume: 1,
+selectedVoice: '',
+availableVoices: [],
+voiceStatus: '',
+audioActivated: false,
+lastVoiceCommandVersion: @js($event->voice_command_version),
 async toggleFullscreen() {
     try {
         if (!document.fullscreenElement) {
@@ -40,17 +50,317 @@ async toggleFullscreen() {
 },
 
         init() {
-            const updateSize = () => {
-                this.screenWidth = window.innerWidth;
-                this.screenHeight = window.innerHeight;
-            };
-            window.addEventListener('resize', updateSize);
-            this.resizeHandler = updateSize;
-        },
+    const updateSize = () => {
+        this.screenWidth = window.innerWidth;
+        this.screenHeight = window.innerHeight;
+    };
+
+    window.addEventListener('resize', updateSize);
+    this.resizeHandler = updateSize;
+
+    // Initialize voice announcer.
+    if (this.voiceSupported) {
+        this.loadVoices();
+
+        this.voicesChangedHandler = () => {
+            this.loadVoices();
+        };
+
+        window.speechSynthesis.addEventListener(
+            'voiceschanged',
+            this.voicesChangedHandler
+        );
+    }
+},
 
         destroy() {
-            window.removeEventListener('resize', this.resizeHandler);
-        },
+    window.removeEventListener('resize', this.resizeHandler);
+
+    if (this.voiceSupported) {
+        this.stopVoice();
+
+        if (this.voicesChangedHandler) {
+            window.speechSynthesis.removeEventListener(
+                'voiceschanged',
+                this.voicesChangedHandler
+            );
+        }
+    }
+},
+
+syncVoiceSettings(settings) {
+    if (!this.voiceSupported || !settings) return;
+
+    const wasEnabled = this.voiceEnabled;
+
+    this.voiceEnabled = Boolean(settings.enabled);
+    this.voiceMode = settings.mode || 'smart';
+    this.voiceRate = Number(settings.rate ?? 1.2);
+    this.voiceVolume = Number(settings.volume ?? 1);
+
+    if (settings.voiceUri) {
+        this.selectedVoice = settings.voiceUri;
+    }
+
+    if (wasEnabled && !this.voiceEnabled) {
+        this.stopVoice();
+        this.voiceStatus = 'Disabled';
+    }
+
+    const commandVersion = Number(settings.commandVersion);
+
+    if (commandVersion > this.lastVoiceCommandVersion) {
+        this.lastVoiceCommandVersion = commandVersion;
+
+        if (settings.command === 'stop') {
+            this.stopVoice();
+        }
+
+        if (settings.command === 'test' && this.audioActivated) {
+            this.testVoice();
+        }
+    }
+},
+
+activateAudio() {
+    if (!this.voiceSupported) return;
+
+    this.loadVoices();
+
+    const speech = new SpeechSynthesisUtterance(
+        'Audience audio activated.'
+    );
+
+    const voice = window.speechSynthesis.getVoices()
+        .find(voice => voice.voiceURI === this.selectedVoice);
+
+    if (voice) {
+        speech.voice = voice;
+    }
+
+    speech.lang = voice?.lang || 'en-US';
+    speech.rate = this.voiceRate;
+    speech.volume = 0;
+
+    speech.onstart = () => {
+        this.audioActivated = true;
+        this.voiceStatus = 'Ready';
+    };
+
+    speech.onerror = () => {
+        this.audioActivated = false;
+        this.voiceStatus = 'Audio activation failed';
+    };
+
+    window.speechSynthesis.speak(speech);
+},
+
+        loadVoices() {
+    if (!this.voiceSupported) return;
+
+    this.availableVoices = window.speechSynthesis
+        .getVoices()
+        .filter(voice => voice.lang.startsWith('en'))
+        .map(voice => ({
+            name: voice.name,
+            uri: voice.voiceURI,
+            lang: voice.lang,
+            local: voice.localService
+        }));
+
+   if (!this.selectedVoice && this.availableVoices.length) {
+    const preferred = this.availableVoices.find(
+        voice => voice.local &&
+            /zira|jenny|aria|samantha|female/i.test(voice.name)
+    ) || this.availableVoices.find(
+        voice => /zira|jenny|aria|samantha|female/i.test(voice.name)
+    ) || this.availableVoices.find(
+        voice => voice.local && voice.lang === 'en-US'
+    ) || this.availableVoices[0];
+
+    this.selectedVoice = preferred.uri;
+}
+},
+
+speak(text, force = false) {
+    if (!this.voiceSupported || !this.audioActivated) return;
+
+    if (!this.voiceEnabled && !force) return;
+    try {
+        const speech = new SpeechSynthesisUtterance(
+            String(text)
+        );
+
+        const voice = window.speechSynthesis
+            .getVoices()
+            .find(voice => voice.voiceURI === this.selectedVoice);
+
+        if (voice) {
+            speech.voice = voice;
+        }
+
+        speech.lang = voice?.lang || 'en-US';
+        speech.rate = Number(this.voiceRate);
+        speech.volume = Number(this.voiceVolume);
+        speech.pitch = 1;
+
+        speech.onstart = () => {
+            this.voiceStatus = 'Announcing...';
+        };
+
+        speech.onend = () => {
+            this.voiceStatus = window.speechSynthesis.pending
+                ? 'Announcing...'
+                : 'Ready';
+        };
+
+        speech.onerror = (event) => {
+            this.voiceStatus = 'Ready';
+            console.warn('Voice announcement:', event.error);
+        };
+
+        window.speechSynthesis.speak(speech);
+
+    } catch (error) {
+        console.error('Voice announcer error:', error);
+    }
+},
+
+stopVoice() {
+    if (!this.voiceSupported) return;
+
+    window.speechSynthesis.cancel();
+    this.voiceStatus = 'Ready';
+},
+
+
+formatSpokenNumber(number) {
+    const value = String(number).trim();
+
+    if (!/^\d+$/.test(value)) return value;
+
+    const n = Number(value);
+
+    if (!Number.isSafeInteger(n) || n > 999999999) {
+        return value;
+    }
+
+    const ones = [
+        'zero', 'one', 'two', 'three', 'four',
+        'five', 'six', 'seven', 'eight', 'nine',
+        'ten', 'eleven', 'twelve', 'thirteen',
+        'fourteen', 'fifteen', 'sixteen',
+        'seventeen', 'eighteen', 'nineteen'
+    ];
+
+    const tens = [
+        '', '', 'twenty', 'thirty', 'forty',
+        'fifty', 'sixty', 'seventy',
+        'eighty', 'ninety'
+    ];
+
+    const toWords = (num) => {
+        if (num < 20) {
+            return ones[num];
+        }
+
+        if (num < 100) {
+            return tens[Math.floor(num / 10)] +
+                (num % 10 ? '-' + toWords(num % 10) : '');
+        }
+
+        if (num < 1000) {
+            return toWords(Math.floor(num / 100)) +
+                ' hundred' +
+                (num % 100 ? ' ' + toWords(num % 100) : '');
+        }
+
+        if (num < 1000000) {
+            return toWords(Math.floor(num / 1000)) +
+                ' thousand' +
+                (num % 1000 ? ' ' + toWords(num % 1000) : '');
+        }
+
+        return toWords(Math.floor(num / 1000000)) +
+            ' million' +
+            (num % 1000000 ? ' ' + toWords(num % 1000000) : '');
+    };
+
+    return toWords(n);
+},
+
+testVoice() {
+    if (!this.voiceSupported || !this.audioActivated) return;
+
+    this.stopVoice();
+
+    this.speak(
+        'Welcome to the Mamsar year end raffle celebration. ' +
+        'Our lucky winning raffle number is ' +
+        this.formatSpokenNumber('0256') +
+        '. Congratulations!',
+        true
+    );
+},
+
+announcePrize(draw) {
+    if (!this.voiceEnabled) return;
+
+    this.stopVoice();
+
+    const count = draw.numbers.length;
+    const winnerText = count === 1 ? 'winner' : 'winners';
+
+    this.speak(
+        `Our current prize is ${draw.prizeName}. ` +
+        `We have ${count} lucky ${winnerText}.`
+    );
+},
+
+announceWinner(number) {
+    if (!this.voiceEnabled) return;
+
+    const shouldAnnounce =
+        this.voiceMode === 'full' ||
+        (this.voiceMode === 'smart' && this.expectedWinners <= 10);
+
+    if (!shouldAnnounce) return;
+
+    this.speak(
+        this.formatSpokenNumber(number) + '.'
+    );
+},
+
+announceCongratulations() {
+    if (!this.voiceEnabled) return;
+
+    const winnerText = this.expectedWinners === 1
+        ? 'winner'
+        : 'winners';
+
+    this.speak(
+        `Congratulations to our lucky ${winnerText}!`
+    );
+
+    if (this.upcomingPrize) {
+        const count = this.upcomingPrize.winners;
+        const nextWinnerText = count === 1
+            ? 'winner'
+            : 'winners';
+
+        this.speak(
+            `Up next, ${this.upcomingPrize.name}, ` +
+            `with ${count} lucky ${nextWinnerText}. ` +
+            `Good luck, everyone!`
+        );
+    } else {
+        this.speak(
+            'That concludes our raffle draw. ' +
+            'Congratulations to all our lucky winners, ' +
+            'and thank you everyone for participating!'
+        );
+    }
+},
 
         sleep(ms) {
             return new Promise(resolve => setTimeout(resolve, ms));
@@ -90,14 +400,18 @@ async toggleFullscreen() {
         },
 
         async startDrawAnimation(draw) {
-            this.currentPrizeId = draw.prizeId;
-            this.lastAnimatedPrizeId = draw.prizeId;
-            this.prizeName = draw.prizeName;
-            this.sequenceNumber = draw.sequenceNumber;
-            this.itemNumber = draw.itemNumber;
-            this.expectedWinners = draw.numbers.length;
-            await this.animateWinners(draw.numbers);
-        },
+    this.currentPrizeId = draw.prizeId;
+    this.lastAnimatedPrizeId = draw.prizeId;
+    this.prizeName = draw.prizeName;
+    this.sequenceNumber = draw.sequenceNumber;
+    this.itemNumber = draw.itemNumber;
+    this.expectedWinners = draw.numbers.length;
+
+    // Announce the current prize.
+    this.announcePrize(draw);
+
+    await this.animateWinners(draw.numbers);
+},
 
         async dropWinner(number) {
             const source = this.$refs.spinner;
@@ -155,11 +469,16 @@ async toggleFullscreen() {
     try {
         await this.$nextTick();
 
+    
         // Reveal winners using the falling animation.
-        for (const winner of numbers) {
-            await this.dropWinner(winner);
-            await this.sleep(40);
-        }
+for (const winner of numbers) {
+    await this.dropWinner(winner);
+
+    // Announce the revealed winning number.
+    this.announceWinner(winner);
+
+    await this.sleep(40);
+}
 
     } finally {
         // Stop shuffling after all winners have landed.
@@ -167,6 +486,9 @@ async toggleFullscreen() {
 
         this.spinningNumber = numbers.at(-1) ?? '--------';
     }
+
+    // Announce congratulations.
+this.announceCongratulations();
 
     // Record the announcement.
     try {
@@ -187,6 +509,7 @@ async toggleFullscreen() {
     }"
     x-on:audience-draw-detected.window="receiveDraw($event.detail)"
     x-on:audience-upcoming-prize.window="upcomingPrize = $event.detail.prize"
+    x-on:audience-voice-settings.window="syncVoiceSettings($event.detail.settings)"
     x-on:fullscreenchange.document="isFullscreen = !!document.fullscreenElement"
     class="raffle-audience bg-slate-950 text-white"
 >
@@ -207,6 +530,20 @@ async toggleFullscreen() {
         Live Draw
 
     </div>
+
+    {{-- Activate Audience Audio --}}
+<button
+    type="button"
+    x-show="voiceSupported && !audioActivated"
+    x-cloak
+    @click="activateAudio()"
+    title="Activate Audience Audio"
+    class="inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg border border-orange-500/30 bg-orange-500/10 px-3 text-xs font-bold text-orange-400 transition hover:bg-orange-500/20"
+>
+    <flux:icon.speaker-wave class="size-5" />
+
+    <span>Activate Audio</span>
+</button>
 
     {{-- Fullscreen Button --}}
     <button

@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\RaffleEvent;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class RaffleTestDataService
@@ -27,7 +26,6 @@ class RaffleTestDataService
 
         return DB::transaction(function () use ($sequences) {
 
-            // Create a separate test event.
             $event = RaffleEvent::create([
                 'name' => 'MAMSAR Year-End Raffle Event 2026',
                 'event_date' => now()->toDateString(),
@@ -35,7 +33,6 @@ class RaffleTestDataService
                 'total_attendees' => 0,
             ]);
 
-            // Create all nine sequences and their prizes.
             foreach ($sequences as $sequenceNumber => $prizes) {
 
                 $sequence = $event->sequences()->create([
@@ -67,25 +64,17 @@ class RaffleTestDataService
 
     public function reset(): void
     {
-        abort_unless(app()->environment(['local', 'testing']), 403);
+        abort_unless(
+            app()->environment(['local', 'testing']),
+            403
+        );
 
         DB::transaction(function () {
-
-            // Delete all raffle winners first.
             DB::table('raffle_sequence_winners')->delete();
-
-            // Delete all registered attendees.
             DB::table('raffle_attendees')->delete();
-
-            // Delete all raffle prizes.
             DB::table('raffle_prizes')->delete();
-
-            // Delete all raffle sequences.
             DB::table('raffle_sequences')->delete();
-
-            // Delete all raffle events.
             DB::table('raffle_events')->delete();
-
         });
     }
 }

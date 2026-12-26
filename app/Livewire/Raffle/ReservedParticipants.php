@@ -48,7 +48,141 @@ class ReservedParticipants extends Component
             ->findOrFail($poolId);
     }
 
-    public function createPool(): void
+    
+public function generateReservedPools(): void
+{
+    $this->resetValidation();
+
+    $configuredPools = config('raffle_reserved', []);
+
+    if (empty($configuredPools)) {
+        throw ValidationException::withMessages([
+            'poolName' => 'No configured reserved pools found.',
+        ]);
+    }
+
+    $addedCount = 0;
+    $poolCount = 0;
+
+    DB::transaction(function () use (
+        $configuredPools,
+        &$addedCount,
+        &$poolCount
+    ) {
+        $this->ensureEditable();
+
+        if ($this->event->status !== 'registration') {
+            throw ValidationException::withMessages([
+                'poolName' => 'Registration must be open before generating reserved pools.',
+            ]);
+        }
+
+        foreach ($configuredPools as $configuredPool) {
+
+            $numbers = collect($configuredPool['numbers'])
+                ->unique()
+                ->values();
+
+            $attendees = $this->event->attendees()
+                ->whereIn('raffle_number', $numbers->all())
+                ->get()
+                ->keyBy('raffle_number');
+
+            $missingNumbers = $numbers->filter(
+                fn ($number) => ! $attendees->has($number)
+            );
+
+            if ($missingNumbers->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'poolName' => 'Unregistered raffle numbers: '
+                        . $missingNumbers->implode(', '),
+                ]);
+            }
+
+            $pool = $this->event->reservedPools()->firstOrCreate(
+                [
+                    'name' => $configuredPool['name'],
+                ],
+                [
+                    'eligible_rounds' => $configuredPool['eligible_rounds'],
+                ]
+            );
+
+            $expectedRounds = collect($configuredPool['eligible_rounds'])
+                ->map(fn ($round) => (int) $round)
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+
+            $existingRounds = collect($pool->eligible_rounds ?? [])
+                ->map(fn ($round) => (int) $round)
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+
+            if ($existingRounds !== $expectedRounds) {
+                throw ValidationException::withMessages([
+                    'poolName' => 'An existing pool has different eligible rounds: '
+                        . $pool->name,
+                ]);
+            }
+
+            $conflicts = $this->event->reservedParticipants()
+                ->whereIn(
+                    'raffle_attendee_id',
+                    $attendees->pluck('id')->all()
+                )
+                ->where(function ($query) use ($pool) {
+                    $query->where('raffle_reserved_pool_id', '!=', $pool->id)
+                        ->orWhereNull('raffle_reserved_pool_id');
+                })
+                ->with('attendee')
+                ->get();
+
+            if ($conflicts->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'poolName' => 'Already reserved in another pool: '
+                        . $conflicts
+                            ->pluck('attendee.raffle_number')
+                            ->implode(', '),
+                ]);
+            }
+
+            foreach ($attendees as $attendee) {
+
+                $participant = $pool->participants()->firstOrCreate([
+                    'raffle_event_id' => $this->event->id,
+                    'raffle_attendee_id' => $attendee->id,
+                ]);
+
+                if ($participant->wasRecentlyCreated) {
+                    $addedCount++;
+                }
+            }
+
+            $poolCount++;
+
+            $this->selectedPoolId = $pool->id;
+        }
+    });
+
+    if ($this->selectedPoolId !== null) {
+        $this->selectPool($this->selectedPoolId);
+    }
+
+    $this->resetValidation();
+
+    session()->flash(
+        'reserved_message',
+        "{$poolCount} configured pool(s) processed successfully. "
+        . "{$addedCount} new reserved participants added."
+    );
+}
+
+public function createPool(): void
+
     {
         $this->validate([
             'poolName' => ['required', 'string', 'max:100'],

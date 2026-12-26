@@ -11,19 +11,77 @@ use Livewire\Component;
 
 class DrawControl extends Component
 {
+    public bool $voiceEnabled = false;
+
+public string $voiceMode = 'smart';
+
+public float $voiceRate = 1.2;
+
+public float $voiceVolume = 1.0;
     public RaffleEvent $event;
 
     #[Url(as: 'sequence')]
 public int $selectedSequence = 1;
 
-    public function mount(RaffleEvent $event): void
+
+private function loadVoiceSettings(): void
+{
+    $this->event->refresh();
+
+    $this->voiceEnabled = $this->event->voice_enabled;
+    $this->voiceMode = $this->event->voice_mode;
+    $this->voiceRate = $this->event->voice_rate;
+    $this->voiceVolume = $this->event->voice_volume;
+}
+
+public function mount(RaffleEvent $event): void
     {
         $this->event = $event;
 
         if (! in_array($event->status, ['ready', 'ongoing', 'completed'], true)) {
             abort(403, 'This raffle event is not ready for drawing.');
         }
+
+        $this->loadVoiceSettings();
     }
+
+    public function saveVoiceSettings(): void
+{
+    $this->validate([
+        'voiceEnabled' => ['required', 'boolean'],
+        'voiceMode' => ['required', 'in:smart,prize,full'],
+        'voiceRate' => ['required', 'numeric', 'min:0.5', 'max:2'],
+        'voiceVolume' => ['required', 'numeric', 'min:0', 'max:1'],
+    ]);
+
+    $this->event->update([
+        'voice_enabled' => $this->voiceEnabled,
+        'voice_mode' => $this->voiceMode,
+        'voice_rate' => $this->voiceRate,
+        'voice_volume' => $this->voiceVolume,
+    ]);
+}
+
+public function toggleVoice(): void
+{
+    $this->voiceEnabled = ! $this->voiceEnabled;
+
+    $this->saveVoiceSettings();
+}
+
+public function testVoice(): void
+{
+    $this->event->increment('voice_command_version', 1, [
+        'voice_command' => 'test',
+    ]);
+}
+
+public function stopVoice(): void
+{
+    $this->event->increment('voice_command_version', 1, [
+        'voice_command' => 'stop',
+    ]);
+}
 
     public function selectSequence(int $sequenceNumber): void
     {

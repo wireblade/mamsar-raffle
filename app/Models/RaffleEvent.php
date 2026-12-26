@@ -14,6 +14,13 @@ class RaffleEvent extends Model
         'total_attendees',
         'registration_closed_at',
         'reserved_eligible_rounds',
+        'voice_enabled',
+'voice_mode',
+'voice_rate',
+'voice_volume',
+'voice_uri',
+'voice_command',
+'voice_command_version',
     ];
 
     protected function casts(): array
@@ -23,6 +30,10 @@ class RaffleEvent extends Model
             'registration_closed_at' => 'datetime',
             'total_attendees' => 'integer',
             'reserved_eligible_rounds' => 'array',
+            'voice_enabled' => 'boolean',
+'voice_rate' => 'float',
+'voice_volume' => 'float',
+'voice_command_version' => 'integer',
         ];
     }
 

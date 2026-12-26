@@ -24,6 +24,24 @@ class AudienceDisplay extends Component
         $this->lastSeenPrizeId = $this->latestCompletedPrize()?->id;
     }
 
+
+    private function syncVoiceSettings(): void
+{
+    $this->event->refresh();
+
+    $this->dispatch(
+        'audience-voice-settings',
+        settings: [
+            'enabled' => $this->event->voice_enabled,
+            'mode' => $this->event->voice_mode,
+            'rate' => $this->event->voice_rate,
+            'volume' => $this->event->voice_volume,
+            'voiceUri' => $this->event->voice_uri,
+            'command' => $this->event->voice_command,
+            'commandVersion' => $this->event->voice_command_version,
+        ]
+    );
+}
     
 private function latestCompletedPrize(): ?RafflePrize
 {
@@ -81,6 +99,7 @@ private function upcomingPrize(): ?RafflePrize
 
     public function checkForNewDraw(): void
     {
+        $this->syncVoiceSettings();
         $prize = $this->latestCompletedPrize();
         $upcoming = $this->upcomingPrize();
 
